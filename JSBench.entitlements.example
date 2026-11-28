@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Replace this group with one that exists in your provisioning profile,
+         or remove the key if you do not need the App Group features. -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.SKVLENT.JSBench</string>
+    </array>
+
+    <!-- Enabled only if your provisioning profile grants the HID virtual
+         device entitlement. Most personal profiles do not. -->
+    <!--
+    <key>com.apple.developer.hid.virtual.device</key>
+    <true/>
+    -->
+</dict>
+</plist>

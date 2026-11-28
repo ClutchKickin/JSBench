@@ -1,0 +1,14 @@
+build/
+dist/
+DerivedData/
+*.ipa
+*.dSYM
+*.o
+*.app
+JSBench.entitlements
+*.mobileprovision
+*.p12
+*.cer
+*.key
+.DS_Store
+xcuserdata/
