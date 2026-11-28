@@ -124,6 +124,7 @@ In offline mode the editor is local; use **Run** to execute the current script.
 | `GET /status?token=…` | version, build, device, uptime |
 | `GET /state?token=…` | current activity and journal |
 | `GET /file?name=crash.log&token=…` | `crash.log`, `state.json`, `last-script.js`, `session-*.log` |
+| `GET /log?token=…` | recent console log |
 | `GET /mode?set=offline\|server&token=…` | switch mode |
 | `GET /quit?token=…` | exit the app |
 | `GET /media?name=media-*&token=…` | serve a file from Documents or tmp |

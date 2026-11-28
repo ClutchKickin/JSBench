@@ -162,6 +162,9 @@ final class RemoteControl {
                 self.respond(connection, status: 200, body: text)
             }
         case "/status":
+            guard query["token"] == RemoteControl.token else {
+                respond(connection, status: 403, body: "token\n"); return
+            }
             let info = Bundle.main.infoDictionary ?? [:]
             let version = info["CFBundleShortVersionString"] as? String ?? "?"
             let build = info["CFBundleVersion"] as? String ?? "?"
@@ -174,6 +177,9 @@ final class RemoteControl {
             """
             respond(connection, status: 200, body: body + "\n")
         case "/state":
+            guard query["token"] == RemoteControl.token else {
+                respond(connection, status: 403, body: "token\n"); return
+            }
             let body = Exec.currentActivity
                 + "uptime \(Int(Date().timeIntervalSince(started)))s\n"
             respond(connection, status: 200, body: body)
@@ -205,6 +211,9 @@ final class RemoteControl {
             }
             respond(connection, status: 200, body: "mode \(mode.rawValue)\n")
         case "/log":
+            guard query["token"] == RemoteControl.token else {
+                respond(connection, status: 403, body: "token\n"); return
+            }
             respond(connection, status: 200, body: readLog())
         case _ where mediaPathName != nil:
             fallthrough
