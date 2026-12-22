@@ -1,0 +1,60 @@
+name: Build JSBench IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned
+        run: |
+          cd $GITHUB_WORKSPACE
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Patch bundle ID
+        run: |
+          PLIST="$GITHUB_WORKSPACE/build/JSBench.app/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier org.amber4615.mountain339" "$PLIST"
+
+      - name: Create entitlements
+        run: |
+          cat > "$GITHUB_WORKSPACE/JSBench.entitlements" << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>application-identifier</key>
+              <string>246UXTZJ8Q.org.amber4615.mountain339</string>
+              <key>get-task-allow</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Sign with your cert
+        env:
+          CERT: ${{ secrets.CODESIGN_IDENTITY }}
+        run: |
+          APP="$GITHUB_WORKSPACE/build/JSBench.app"
+          codesign --force --sign "$CERT" \
+            --entitlements "$GITHUB_WORKSPACE/JSBench.entitlements" \
+            "$APP"
+
+      - name: Package IPA
+        run: |
+          cd $GITHUB_WORKSPACE/build
+          mkdir -p Payload
+          cp -r JSBench.app Payload/
+          zip -r JSBench-signed.ipa Payload
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JSBench-signed
+          path: build/JSBench-signed.ipa
