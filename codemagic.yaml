@@ -12,27 +12,25 @@ workflows:
     scripts:
       - name: Build
         script: |
-          xcodebuild build \
-            -project "$CM_PROJECT_PATH" \
-            -scheme "$CM_BUILD_SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath "$CM_BUILD_DIR" \
-            CODE_SIGN_IDENTITY="Apple Development" \
-            CODE_SIGNING_REQUIRED=YES \
-            CODE_SIGNING_ALLOWED=YES
+          chmod +x build.sh
+          ./build.sh
+      - name: Patch bundle ID
+        script: |
+          PLIST="build/JSBench.app/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier org.amber4615.mountain339" "$PLIST"
+      - name: Sign
+        script: |
+          APP="build/JSBench.app"
+          codesign --force --sign "$CODE_SIGNING_IDENTITY" \
+            --entitlements JSBench.entitlements \
+            "$APP"
       - name: Package IPA
         script: |
-          APP_PATH=$(find "$CM_BUILD_DIR" -name "*.app" -type d | head -1)
-          if [ -z "$APP_PATH" ]; then
-            echo "ERROR: No .app found"
-            find "$CM_BUILD_DIR" -type d | head -20
-            exit 1
-          fi
+          cd build
           mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          zip -r JSBench.ipa Payload
-          echo "IPA contents:"
+          cp -R JSBench.app Payload/
+          zip -r ../JSBench.ipa Payload
+          cd ..
           unzip -l JSBench.ipa | head -20
     artifacts:
       - JSBench.ipa
