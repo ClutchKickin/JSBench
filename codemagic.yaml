@@ -34,10 +34,10 @@ workflows:
           EOF
       - name: Sign
         script: |
-          echo "Available identities:"
-          security find-identity -v -p codesigning
+          IDENTITY=$(security find-identity -v -p codesigning | grep "iPhone Developer" | head -1 | awk '{print $2}')
+          echo "Using identity: $IDENTITY"
           APP="build/JSBench.app"
-          codesign --force --sign "$CODE_SIGNING_IDENTITY" \
+          codesign --force --sign "$IDENTITY" \
             --entitlements JSBench.entitlements \
             "$APP"
       - name: Package IPA
