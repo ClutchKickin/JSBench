@@ -18,8 +18,24 @@ workflows:
         script: |
           PLIST="build/JSBench.app/Info.plist"
           /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier org.amber4615.mountain339" "$PLIST"
+      - name: Create entitlements
+        script: |
+          cat > JSBench.entitlements <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>application-identifier</key>
+            <string>246UXTZJ8Q.org.amber4615.mountain339</string>
+            <key>get-task-allow</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
       - name: Sign
         script: |
+          echo "Available identities:"
+          security find-identity -v -p codesigning
           APP="build/JSBench.app"
           codesign --force --sign "$CODE_SIGNING_IDENTITY" \
             --entitlements JSBench.entitlements \
