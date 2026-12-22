@@ -7,9 +7,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build unsigned
         run: |
@@ -37,6 +37,18 @@ jobs:
           </plist>
           EOF
 
+      - name: Import signing certificate
+        env:
+          CERT_P12: ${{ secrets.CODESIGN_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.CODESIGN_CERT_PASSWORD }}
+        run: |
+          security create-keychain -p "" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "" build.keychain
+          echo "$CERT_P12" | base64 --decode > cert.p12
+          security import cert.p12 -k build.keychain -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "" build.keychain
+
       - name: Sign with your cert
         env:
           CERT: ${{ secrets.CODESIGN_IDENTITY }}
@@ -54,7 +66,7 @@ jobs:
           zip -r JSBench-signed.ipa Payload
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: JSBench-signed
           path: build/JSBench-signed.ipa
