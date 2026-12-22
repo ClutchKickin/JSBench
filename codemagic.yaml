@@ -3,20 +3,34 @@ workflows:
     name: Build JSBench IPA
     max_build_duration: 30
     instance_type: mac_mini_m2
-
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.clutchkickin.jsbench
     scripts:
       - name: Build
         script: |
-          chmod +x build.sh
-          ./build.sh
-
+          xcodebuild build \
+            -project "$CM_PROJECT_PATH" \
+            -scheme "$CM_BUILD_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$CM_BUILD_DIR" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package IPA
+        script: |
+          APP_PATH=$(find "$CM_BUILD_DIR" -name "*.app" -type d | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: No .app found"
+            find "$CM_BUILD_DIR" -type d | head -20
+            exit 1
+          fi
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r JSBench.ipa Payload
+          echo "IPA contents:"
+          unzip -l JSBench.ipa | head -20
     artifacts:
-      - build/JSBench.app
-
-    publishing:
-      email:
-        recipients:
-          - marqeem@icloud.com
-        notify:
-          success: true
-          failure: true
+      - JSBench.ipa
