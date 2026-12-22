@@ -1,0 +1,36 @@
+workflows:
+  ios-workflow:
+    name: Build JSBench IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundles:
+          - com.clutchkickin.jsbench
+
+    scripts:
+      - name: Build
+        script: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Patch bundle ID
+        script: |
+          PLIST="$BUILD_DIR/Release-iphoneos/JSBench.app/Info.plist"
+          if [ -f "$PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.clutchkickin.jsbench" "$PLIST"
+          fi
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      email:
+        recipients:
+          - your@email.com
+        notify:
+          success: true
+          failure: true
