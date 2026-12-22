@@ -6,7 +6,7 @@ workflows:
 
     environment:
       ios_signing:
-        distribution_type: app_store
+        distribution_type: development
         bundles:
           - com.clutchkickin.jsbench
 
@@ -24,13 +24,13 @@ workflows:
           fi
 
     artifacts:
-      - build/ios/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
+      - build/JSBench.app
+      - build/JSBench.ipa
 
     publishing:
       email:
         recipients:
-          - your@email.com
+          - marqeem@icloud.com
         notify:
           success: true
           failure: true
