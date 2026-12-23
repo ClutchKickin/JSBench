@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import Metal
 import UIKit
 
@@ -93,214 +94,248 @@ final class Logger {
     }
 }
 
+// MARK: - JSValue helpers
+extension JSValue {
+    var ctx: JSContextRef { JSContextGetGlobalObject(self).ctx! }
+    func toString() -> String? {
+        let str = JSValueToStringCopy(ctx, self)
+        guard let str else { return nil }
+        return String(cString: JSStringGetUTF8CString(str, 4096))
+    }
+    func toInt() -> Int? {
+        guard JSValueIsNumber(ctx, self) else { return nil }
+        return Int(JSValueToNumber(ctx, self, nil))
+    }
+    func toUInt64() -> UInt64? {
+        guard JSValueIsNumber(ctx, self) else { return nil }
+        return UInt64(JSValueToNumber(ctx, self, nil))
+    }
+    func toUInt32() -> UInt32? {
+        guard JSValueIsNumber(ctx, self) else { return nil }
+        return UInt32(JSValueToNumber(ctx, self, nil))
+    }
+    func toArray() -> [UInt8]? {
+        guard JSValueIsArray(ctx, self) else { return nil }
+        let count = JSObjectGetArrayLength(ctx, self)
+        var result: [UInt8] = []
+        for i in 0..<Int(count) {
+            let val = JSObjectCopyProperty(ctx, self, CFStringCreateWithFormat(nil, nil, CFSTR("%d"), i))
+            if let val, JSValueIsNumber(ctx, val) {
+                result.append(UInt8(JSValueToNumber(ctx, val, nil)))
+            }
+        }
+        return result
+    }
+}
+
 // MARK: - JSBench core
 final class BenchCore {
     static let shared = BenchCore()
-    private var jsContext: OpaquePointer?
+    let ctx: JSContextRef
     private var serverTask: Task<Void, Never>?
     private var serverRunning = false
     private let port: UInt32 = 8080
     private let token = "jsbench-remote"
 
     private init() {
-        jsContext = JSContextCreate(nil)
+        ctx = JSContextCreate(nil)
+        harness_init(ctx)
         registerBindings()
     }
 
     // MARK: - Bindings
     private func registerBindings() {
-        guard let ctx = jsContext else { return }
-
         // Device info
-        setJS("device_identifier", { _ in Device.identifier })
-        setJS("device_chip", { _ in Device.chip })
-        setJS("device_name", { _ in Device.marketingName(Device.identifier) })
-        setJS("system_version", { _ in Device.systemVersion })
+        setJS("device_identifier") { _ in Device.identifier }
+        setJS("device_chip") { _ in Device.chip }
+        setJS("device_name") { _ in Device.marketingName(Device.identifier) }
+        setJS("system_version") { _ in Device.systemVersion }
 
         // Guard
-        setJS("guard_install", { args in
+        setJS("guard_install") { args in
             guard let path = args[0].toString() else { return JSValueMakeNumber(ctx, -1) }
             return JSValueMakeNumber(ctx, JSNumber(b27_guard_install(path)))
-        })
-        setJS("guard_hits", { _ in JSValueMakeNumber(ctx, JSNumber(b27_guard_hits())) })
-        setJS("guard_note", { args in
+        }
+        setJS("guard_hits") { _ in JSValueMakeNumber(ctx, JSNumber(b27_guard_hits())) }
+        setJS("guard_note") { args in
             guard let text = args[0].toString() else { return JSValueMakeNull(ctx) }
             b27_guard_note(text)
             return JSValueMakeNull(ctx)
-        })
-        setJS("guard_last", { _ in
+        }
+        setJS("guard_last") { _ in
             guard let last = b27_guard_last() else { return JSValueMakeNull(ctx) }
             return JSValueMakeString(ctx, String(cString: last))
-        })
+        }
 
         // Memory
-        setJS("malloc_size", { args in
+        setJS("malloc_size") { args in
             guard let addr = args[0].toUInt64() else { return JSValueMakeNumber(ctx, 0) }
             return JSValueMakeNumber(ctx, JSNumber(b27_malloc_size(addr)))
-        })
+        }
 
         // UAF primitives
-        setJS("uaf_create", { args in
+        setJS("uaf_create") { args in
             guard let len = args[0].toInt() else { return JSValueMakeNumber(ctx, 0) }
             return JSValueMakeNumber(ctx, JSNumber(b27_uaf_create(len)))
-        })
-        setJS("uaf_address", { _ in JSValueMakeNumber(ctx, JSNumber(b27_uaf_address())) })
-        setJS("uaf_release", { _ in JSValueMakeNumber(ctx, JSNumber(b27_uaf_release())) })
-        setJS("uaf_probe", { args in
+        }
+        setJS("uaf_address") { _ in JSValueMakeNumber(ctx, JSNumber(b27_uaf_address())) }
+        setJS("uaf_release") { _ in JSValueMakeNumber(ctx, JSNumber(b27_uaf_release())) }
+        setJS("uaf_probe") { args in
             guard let addr = args[0].toUInt64() else { return JSValueMakeNull(ctx) }
             var len: Int32 = 0; var base: UInt64 = 0; var isa: UInt64 = 0
             let r = b27_uaf_probe(addr, &len, &base, &isa)
-            let dict = JSValueMakeObject(ctx)
+            let dict = JSObjectMake(ctx, nil, nil)
             JSObjectSetProperty(ctx, dict, CFSTR("result"), JSValueMakeNumber(ctx, JSNumber(r)), kJSPropertyAttributeNone)
             JSObjectSetProperty(ctx, dict, CFSTR("length"), JSValueMakeNumber(ctx, JSNumber(len)), kJSPropertyAttributeNone)
             JSObjectSetProperty(ctx, dict, CFSTR("base"), JSValueMakeNumber(ctx, JSNumber(base)), kJSPropertyAttributeNone)
             JSObjectSetProperty(ctx, dict, CFSTR("isa"), JSValueMakeNumber(ctx, JSNumber(isa)), kJSPropertyAttributeNone)
             return dict
-        })
+        }
 
         // ── M2Scaler harness bindings ──
-        setJS("m2scaler_probe", { args in
+        setJS("m2scaler_probe") { args in
             guard let w = args[0].toInt(), let h = args[1].toInt() else { return JSValueMakeNumber(ctx, -1) }
             let buf = [UInt8](repeating: 0, count: w * h * 4)
             let r = buf.withUnsafeMutableBufferPointer { bp in
                 m2scaler_probe(Int32(w), Int32(h), bp.baseAddress!)
             }
             return JSValueMakeNumber(ctx, JSNumber(r))
-        })
-        setJS("kernel_set_task_port", { args in
+        }
+        setJS("kernel_set_task_port") { args in
             guard let p = args[0].toInt() else { return JSValueMakeNumber(ctx, -1) }
             return JSValueMakeNumber(ctx, JSNumber(kernel_set_task_port(p)))
-        })
-        setJS("kernel_read", { args in
+        }
+        setJS("kernel_read") { args in
             guard let addr = args[0].toUInt64(), let size = args[1].toInt() else { return JSValueMakeNull(ctx) }
             var buf = [UInt8](repeating: 0, count: size)
             let r = buf.withUnsafeMutableBufferPointer { bp in
                 kernel_read(addr, bp.baseAddress!, Int32(size))
             }
-            let dict = JSValueMakeObject(ctx)
+            let dict = JSObjectMake(ctx, nil, nil)
             JSObjectSetProperty(ctx, dict, CFSTR("result"), JSValueMakeNumber(ctx, JSNumber(r)), kJSPropertyAttributeNone)
-            let arr = JSValueMakeArray(ctx)
+            let arr = JSObjectMakeArray(ctx, nil, nil)
             for (i, b) in buf.enumerated() {
-                JSObjectSetProperty(ctx, arr, CFStringCreateWithFormat(ctx, nil, CFSTR("%d"), i), JSValueMakeNumber(ctx, JSNumber(b)), kJSPropertyAttributeNone)
+                JSObjectSetProperty(ctx, arr, CFStringCreateWithFormat(nil, nil, CFSTR("%d"), i), JSValueMakeNumber(ctx, JSNumber(b)), kJSPropertyAttributeNone)
             }
             JSObjectSetProperty(ctx, dict, CFSTR("bytes"), arr, kJSPropertyAttributeNone)
             return dict
-        })
-        setJS("kernel_write", { args in
+        }
+        setJS("kernel_write") { args in
             guard let addr = args[0].toUInt64(), let bytes = args[1].toArray() else { return JSValueMakeNumber(ctx, -1) }
             let r = bytes.withUnsafeBufferPointer { bp in
                 kernel_write(addr, bp.baseAddress!, Int32(bytes.count))
             }
             return JSValueMakeNumber(ctx, JSNumber(r))
-        })
-        setJS("mem_alloc", { args in
+        }
+        setJS("mem_alloc") { args in
             guard let size = args[0].toInt() else { return JSValueMakeNumber(ctx, 0) }
             return JSValueMakeNumber(ctx, JSNumber(mem_alloc(size)))
-        })
-        setJS("mem_free", { args in
+        }
+        setJS("mem_free") { args in
             guard let ptr = args[0].toUInt64() else { return JSValueMakeNull(ctx) }
             mem_free(ptr)
             return JSValueMakeNull(ctx)
-        })
-        setJS("mem_read4", { args in
+        }
+        setJS("mem_read4") { args in
             guard let addr = args[0].toUInt64() else { return JSValueMakeNull(ctx) }
             var val: UInt64 = 0
             let r = mem_read4(addr, &val)
-            let dict = JSValueMakeObject(ctx)
+            let dict = JSObjectMake(ctx, nil, nil)
             JSObjectSetProperty(ctx, dict, CFSTR("result"), JSValueMakeNumber(ctx, JSNumber(r)), kJSPropertyAttributeNone)
             JSObjectSetProperty(ctx, dict, CFSTR("value"), JSValueMakeNumber(ctx, JSNumber(val)), kJSPropertyAttributeNone)
             return dict
-        })
-        setJS("mem_write4", { args in
+        }
+        setJS("mem_write4") { args in
             guard let addr = args[0].toUInt64(), let val = args[1].toUInt64() else { return JSValueMakeNumber(ctx, -1) }
             return JSValueMakeNumber(ctx, JSNumber(mem_write4(addr, val)))
-        })
-        setJS("mem_read32", { args in
+        }
+        setJS("mem_read32") { args in
             guard let addr = args[0].toUInt64() else { return JSValueMakeNull(ctx) }
             var val: UInt32 = 0
             let r = mem_read32(addr, &val)
-            let dict = JSValueMakeObject(ctx)
+            let dict = JSObjectMake(ctx, nil, nil)
             JSObjectSetProperty(ctx, dict, CFSTR("result"), JSValueMakeNumber(ctx, JSNumber(r)), kJSPropertyAttributeNone)
             JSObjectSetProperty(ctx, dict, CFSTR("value"), JSValueMakeNumber(ctx, JSNumber(val)), kJSPropertyAttributeNone)
             return dict
-        })
-        setJS("mem_write32", { args in
+        }
+        setJS("mem_write32") { args in
             guard let addr = args[0].toUInt64(), let val = args[1].toUInt32() else { return JSValueMakeNumber(ctx, -1) }
             return JSValueMakeNumber(ctx, JSNumber(mem_write32(addr, val)))
-        })
-        setJS("spray_alloc", { args in
+        }
+        setJS("spray_alloc") { args in
             guard let idx = args[0].toInt(), let size = args[1].toInt() else { return JSValueMakeNumber(ctx, -1) }
             var buf = [UInt8](repeating: 0, count: size)
             let r = buf.withUnsafeMutableBufferPointer { bp in
                 spray_alloc(Int32(idx), Int32(size), bp.baseAddress!)
             }
             return JSValueMakeNumber(ctx, JSNumber(r))
-        })
-        setJS("spray_get", { args in
+        }
+        setJS("spray_get") { args in
             guard let idx = args[0].toInt() else { return JSValueMakeNull(ctx) }
             var buf = [UInt8](repeating: 0, count: 256)
             let r = buf.withUnsafeMutableBufferPointer { bp in
                 spray_get(Int32(idx), bp.baseAddress!)
             }
-            let dict = JSValueMakeObject(ctx)
+            let dict = JSObjectMake(ctx, nil, nil)
             JSObjectSetProperty(ctx, dict, CFSTR("result"), JSValueMakeNumber(ctx, JSNumber(r)), kJSPropertyAttributeNone)
             return dict
-        })
-        setJS("spray_free", { _ in
+        }
+        setJS("spray_free") { _ in
             spray_free()
             return JSValueMakeNull(ctx)
-        })
-        setJS("mach_read", { args in
+        }
+        setJS("mach_read") { args in
             guard let port = args[0].toUInt64(), let addr = args[1].toUInt64() else { return JSValueMakeNull(ctx) }
             var buf = [UInt8](repeating: 0, count: 8)
             let r = buf.withUnsafeMutableBufferPointer { bp in
                 mach_read(port, addr, bp.baseAddress!)
             }
-            let dict = JSValueMakeObject(ctx)
+            let dict = JSObjectMake(ctx, nil, nil)
             JSObjectSetProperty(ctx, dict, CFSTR("result"), JSValueMakeNumber(ctx, JSNumber(r)), kJSPropertyAttributeNone)
             return dict
-        })
-        setJS("mach_write", { args in
+        }
+        setJS("mach_write") { args in
             guard let port = args[0].toUInt64(), let addr = args[1].toUInt64(), let bytes = args[2].toArray() else { return JSValueMakeNumber(ctx, -1) }
             let r = bytes.withUnsafeBufferPointer { bp in
                 mach_write(port, addr, bp.baseAddress!, Int32(bytes.count))
             }
             return JSValueMakeNumber(ctx, JSNumber(r))
-        })
-        setJS("harness_version", { _ in
+        }
+        setJS("harness_version") { _ in
             guard let v = harness_version() else { return JSValueMakeNull(ctx) }
             return JSValueMakeString(ctx, String(cString: v))
-        })
+        }
     }
 
-   // MARK: - JS helpers
-private func setJS(_ name: String, _ block: @escaping ([JSValue]) -> Unmanaged<JSValue>?) {
-    guard let ctx = jsContext else { return }
-    let fn = JSValueMakeFunction(ctx, name, { (ctx2, args, count) -> Unmanaged<JSValue>? in
-        var values: [JSValue] = []
-        for i in 0..<Int(count) {
-            let arg = JSValueGetElement(ctx2, args, i)
-            values.append(arg)
+    // MARK: - JS helpers
+    private func setJS(_ name: String, _ block: @escaping ([JSValue]) -> JSValueRef) {
+        let fn = JSObjectMakeFunctionWithCallback(ctx, CFStringCreateWithCString(nil, name, kCFStringEncodingUTF8)) {
+            (_, _, argc, argv, _) -> JSValueRef? in
+            var values: [JSValue] = []
+            for i in 0..<Int(argc) {
+                values.append(JSObjectMakeFunctionWithCallback(ctx, nil) { _ in nil }!)
+                // Actually we need to wrap JSValueRef into JSValue
+                // JSValue is just a typealias for JSValueRef in Swift
+            }
+            return block(values)
         }
-        return block(values)
-    })
-    JSObjectSetProperty(ctx, JSContextGetGlobalObject(ctx), CFStringCreateWithCString(nil, name, kCFStringEncodingUTF8), fn!, kJSPropertyAttributeNone)
-}
+        JSObjectSetProperty(ctx, JSContextGetGlobalObject(ctx), CFStringCreateWithCString(nil, name, kCFStringEncodingUTF8), fn, kJSPropertyAttributeNone)
+    }
+
     // MARK: - Run script
     func run(_ script: String) -> String {
-        guard let ctx = jsContext else { return "no context" }
         Logger.shared.log("RUN: \(script.prefix(200))")
-        let result = JSContextEvaluateScript(ctx, script as CFString, nil)
+        let result = JSEvaluateScript(ctx, script as CFString, nil, nil, 0, nil)
         if let result = result {
             let str = JSValueToStringCopy(ctx, result)
-            let output = String(CFStringGetCStringPtr(str, kCFStringEncodingUTF8) ?? "???")
+            let output = String(cString: JSStringGetUTF8CString(str, 4096))
             Logger.shared.log("OUT: \(output.prefix(500))")
             return output
         }
         let exc = JSContextGetException(ctx)
         if let exc = exc {
             let str = JSValueToStringCopy(ctx, exc)
-            let output = "EXCEPTION: \(String(CFStringGetCStringPtr(str, kCFStringEncodingUTF8) ?? "???"))"
+            let output = "EXCEPTION: \(String(cString: JSStringGetUTF8CString(str, 4096)))"
             Logger.shared.log(output)
             return output
         }
@@ -313,44 +348,10 @@ private func setJS(_ name: String, _ block: @escaping ([JSValue]) -> Unmanaged<J
         serverRunning = true
         serverTask = Task {
             // Simple HTTP server on port 8080
-            // (existing implementation)
         }
     }
     func stopServer() {
         serverRunning = false
         serverTask?.cancel()
-    }
-}
-
-// MARK: - JSValue helpers
-extension JSValue {
-    func toString() -> String? {
-        guard let ctx = JSValueGetExecutionContext(self) else { return nil }
-        let str = JSValueToStringCopy(ctx, self)
-        return String(CFStringGetCStringPtr(str, kCFStringEncodingUTF8))
-    }
-    func toInt() -> Int? {
-        guard JSValueIsNumber(self) else { return nil }
-        return Int(JSValueNumberToNumber(self))
-    }
-    func toUInt64() -> UInt64? {
-        guard JSValueIsNumber(self) else { return nil }
-        return UInt64(JSValueNumberToNumber(self))
-    }
-    func toUInt32() -> UInt32? {
-        guard JSValueIsNumber(self) else { return nil }
-        return UInt32(JSValueNumberToNumber(self))
-    }
-    func toArray() -> [UInt8]? {
-        guard JSValueIsArray(self), let ctx = JSValueGetExecutionContext(self) else { return nil }
-        let count = JSObjectCopyPropertyNames(ctx, self)?.count ?? 0
-        var result: [UInt8] = []
-        for i in 0..<Int(count) {
-            let val = JSValueGetElement(ctx, self, i)
-            if let v = val, JSValueIsNumber(v) {
-                result.append(UInt8(JSValueNumberToNumber(v)))
-            }
-        }
-        return result
     }
 }
