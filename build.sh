@@ -1,17 +1,5 @@
 #!/usr/bin/env bash
 # Build JSBench for iOS.
-#
-# On macOS with Xcode installed:
-#   ./build.sh
-#
-# On Linux with a Swift toolchain and an iPhoneOS SDK (the xtool/artifactbundle
-# layout), pass the locations explicitly:
-#   SDK=/path/to/iPhoneOS.sdk \
-#   SWIFTC=/path/to/swiftc CLANG=/path/to/clang \
-#   TOOLCHAIN_RESOURCES=/path/to/swift/resources ./build.sh
-#
-# Set CODESIGN_IDENTITY to sign the app with your own certificate:
-#   CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./build.sh
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -44,8 +32,28 @@ mkdir -p "$APP" "$OUT/obj"
 echo "sdk:    $SDK"
 echo "target: $TARGET"
 
+# ─── C / Objective-C flags ───
+# Suppress noisy warnings (mach_port_destroy deprecated, C23 extensions, format args)
+# Link frameworks needed by ExploitHarness.c (IOSurface, CoreVideo, Metal, etc.)
+COMMON=(
+    -target "$TARGET"
+    -isysroot "$SDK"
+    -O2
+    -Wno-deprecated-declarations
+    -Wno-c23-extensions
+    -Wno-format-insufficient-args
+    -framework IOSurface
+    -framework CoreVideo
+    -framework CoreMedia
+    -framework Metal
+    -framework QuartzCore
+    -framework CoreGraphics
+    -framework Accelerate
+    -framework CommonCrypto
+    -F "$SDK/System/Library/Frameworks"
+)
+
 echo "--- C / Objective-C"
-COMMON=(-target "$TARGET" -isysroot "$SDK" -O2)
 "$CLANG" "${COMMON[@]}" -fPIC -c "$HERE/Sources/guard.c" -o "$OUT/obj/guard.o"
 "$CLANG" "${COMMON[@]}" -fPIC -c "$HERE/Sources/IOKitBridge.c" -o "$OUT/obj/IOKitBridge.o"
 "$CLANG" "${COMMON[@]}" -fobjc-arc -c "$HERE/Sources/Escape.m" -o "$OUT/obj/Escape.o"
@@ -59,6 +67,7 @@ COMMON=(-target "$TARGET" -isysroot "$SDK" -O2)
 "$CLANG" "${COMMON[@]}" -c "$HERE/Sources/DmStack.c" -o "$OUT/obj/DmStack.o"
 "$CLANG" "${COMMON[@]}" -c "$HERE/Sources/H264Probe.c" -o "$OUT/obj/H264Probe.o"
 "$CLANG" "${COMMON[@]}" -c "$HERE/Sources/ExploitHarness.c" -o "$OUT/obj/ExploitHarness.o"
+
 SPTM=(-I "$HERE/Sources/SPTM")
 "$CLANG" "${COMMON[@]}" -fobjc-arc -fblocks "${SPTM[@]}" -c "$HERE/Sources/SPTM/kaslr_timing_oracle.m" -o "$OUT/obj/kaslr_timing_oracle.o"
 "$CLANG" "${COMMON[@]}" -fobjc-arc -fblocks "${SPTM[@]}" -c "$HERE/Sources/SPTM/crash_guard.m" -o "$OUT/obj/crash_guard.o"
@@ -105,6 +114,7 @@ fi
 if [ -n "${TOOLCHAIN_RESOURCES:-}" ]; then
     SWIFT_ARGS+=(-resource-dir "$TOOLCHAIN_RESOURCES")
 fi
+
 "$SWIFTC" "${SWIFT_ARGS[@]}" -o "$APP/JSBench" \
     "$OUT/obj/guard.o" "$OUT/obj/IOKitBridge.o" "$OUT/obj/Escape.o" \
     "$OUT/obj/FigXPC.o" "$OUT/obj/XPCStream.o" "$OUT/obj/HIDBridge.o" \
@@ -128,6 +138,7 @@ fi
     "$HERE/Sources/Surface.swift" "$HERE/Sources/JSBench.swift" \
     "$HERE/Sources/DoviProbe.swift" "$HERE/Sources/MediaProbe.swift" \
     "$HERE/Sources/Exec.swift" "$HERE/Sources/RemoteControl.swift"
+
 echo "--- bundle"
 cp "$HERE"/Sources/Icons/*.png "$APP/"
 cp "$HERE/Sources/Info.plist" "$APP/Info.plist"
