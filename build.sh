@@ -110,6 +110,7 @@ fi
     "$OUT/obj/FigXPC.o" "$OUT/obj/XPCStream.o" "$OUT/obj/HIDBridge.o" \
     "$OUT/obj/HDRParseBridge.o" "$OUT/obj/MallocTrace.o" "$OUT/obj/DmStack.o" \
     "$OUT/obj/IPCUAF.o" "$OUT/obj/cgtrigger.o" "$OUT/obj/H264Probe.o" \
+    "$OUT/obj/ExploitHarness.o" \
     "$OUT/obj/kaslr_timing_oracle.o" "$OUT/obj/crash_guard.o" \
     "$OUT/obj/SPTMKASLRBridge.o" "$OUT/obj/kaslr_decmpfs.o" \
     "$OUT/obj/SPTMDecmpfsBridge.o" "$OUT/obj/kqueue_leak.o" \
@@ -127,7 +128,6 @@ fi
     "$HERE/Sources/Surface.swift" "$HERE/Sources/JSBench.swift" \
     "$HERE/Sources/DoviProbe.swift" "$HERE/Sources/MediaProbe.swift" \
     "$HERE/Sources/Exec.swift" "$HERE/Sources/RemoteControl.swift"
-
 echo "--- bundle"
 cp "$HERE"/Sources/Icons/*.png "$APP/"
 cp "$HERE/Sources/Info.plist" "$APP/Info.plist"
