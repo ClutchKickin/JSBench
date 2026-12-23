@@ -273,19 +273,19 @@ final class BenchCore {
         })
     }
 
-    // MARK: - JS helpers
-    private func setJS(_ name: String, _ block: @escaping ([JSValue]) -> Unmanaged<JSValue>?) {
-        guard let ctx = jsContext else { return }
-        let fn = JSValueMakeFunction(ctx, name, { (ctx2, args, count) -> Unmanaged<JSValue>? in
-            var values: [JSValue] = []
-            for i in 0..<Int(count) {
-                values.append(JSValueMakeFromJavaScriptValue(ctx2, JSValueGetElement(ctx2, args, i)))
-            }
-            return block(values)
-        })
-        JSObjectSetProperty(ctx, JSContextGetGlobalObject(ctx), CFStringCreateWithCString(nil, name, kCFStringEncodingUTF8), fn!, kJSPropertyAttributeNone)
-    }
-
+   // MARK: - JS helpers
+private func setJS(_ name: String, _ block: @escaping ([JSValue]) -> Unmanaged<JSValue>?) {
+    guard let ctx = jsContext else { return }
+    let fn = JSValueMakeFunction(ctx, name, { (ctx2, args, count) -> Unmanaged<JSValue>? in
+        var values: [JSValue] = []
+        for i in 0..<Int(count) {
+            let arg = JSValueGetElement(ctx2, args, i)
+            values.append(arg)
+        }
+        return block(values)
+    })
+    JSObjectSetProperty(ctx, JSContextGetGlobalObject(ctx), CFStringCreateWithCString(nil, name, kCFStringEncodingUTF8), fn!, kJSPropertyAttributeNone)
+}
     // MARK: - Run script
     func run(_ script: String) -> String {
         guard let ctx = jsContext else { return "no context" }
@@ -330,13 +330,16 @@ extension JSValue {
         return String(CFStringGetCStringPtr(str, kCFStringEncodingUTF8))
     }
     func toInt() -> Int? {
-        return JSValueIsNumber(self) ? Int(JSValueNumberToNumber(self)) : nil
+        guard JSValueIsNumber(self) else { return nil }
+        return Int(JSValueNumberToNumber(self))
     }
     func toUInt64() -> UInt64? {
-        return JSValueIsNumber(self) ? UInt64(JSValueNumberToNumber(self)) : nil
+        guard JSValueIsNumber(self) else { return nil }
+        return UInt64(JSValueNumberToNumber(self))
     }
     func toUInt32() -> UInt32? {
-        return JSValueIsNumber(self) ? UInt32(JSValueNumberToNumber(self)) : nil
+        guard JSValueIsNumber(self) else { return nil }
+        return UInt32(JSValueNumberToNumber(self))
     }
     func toArray() -> [UInt8]? {
         guard JSValueIsArray(self), let ctx = JSValueGetExecutionContext(self) else { return nil }
