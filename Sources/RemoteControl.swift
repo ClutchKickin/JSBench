@@ -22,7 +22,7 @@ final class RemoteControl {
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "jsbench.remote", qos: .userInitiated)
-    private weak var target: BenchCore
+    private weak var target: BenchCore?
     private let started = Date()
 
     var isRunning: Bool { listener != nil }
@@ -30,7 +30,7 @@ final class RemoteControl {
     private init() {}
 
     /// Starts listening once; later calls only refresh the target.
-    func start(target: Bench) {
+    func start(target: BenchCore) {
         self.target = target
         guard listener == nil else { return }
         do {
