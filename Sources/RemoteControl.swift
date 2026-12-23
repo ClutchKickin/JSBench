@@ -22,7 +22,7 @@ final class RemoteControl {
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "jsbench.remote", qos: .userInitiated)
-    private weak var target: Bench?
+    private weak var target: BenchCore
     private let started = Date()
 
     var isRunning: Bool { listener != nil }
