@@ -5,8 +5,12 @@
 #include <stddef.h>
 #include <JavaScriptCore/JavaScriptCore.h>
 
-// ── Harness init (called from Swift) ──
+// ── Harness init ──
 void harness_init(JSContextRef ctx);
+
+// ── Guard phase (needed by MediaProbe.swift) ──
+void b27_guard_set_phase(int value);
+int b27_guard_get_phase(void);
 
 // ── M2Scaler exploit primitives ──
 int m2scaler_probe(int width, int height, char *out);
