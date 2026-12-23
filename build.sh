@@ -58,7 +58,7 @@ COMMON=(-target "$TARGET" -isysroot "$SDK" -O2)
 "$CLANG" "${COMMON[@]}" -c "$HERE/Sources/MallocTrace.c" -o "$OUT/obj/MallocTrace.o"
 "$CLANG" "${COMMON[@]}" -c "$HERE/Sources/DmStack.c" -o "$OUT/obj/DmStack.o"
 "$CLANG" "${COMMON[@]}" -c "$HERE/Sources/H264Probe.c" -o "$OUT/obj/H264Probe.o"
-
+"$CLANG" "${COMMON[@]}" -c "$HERE/Sources/ExploitHarness.c" -o "$OUT/obj/ExploitHarness.o"
 SPTM=(-I "$HERE/Sources/SPTM")
 "$CLANG" "${COMMON[@]}" -fobjc-arc -fblocks "${SPTM[@]}" -c "$HERE/Sources/SPTM/kaslr_timing_oracle.m" -o "$OUT/obj/kaslr_timing_oracle.o"
 "$CLANG" "${COMMON[@]}" -fobjc-arc -fblocks "${SPTM[@]}" -c "$HERE/Sources/SPTM/crash_guard.m" -o "$OUT/obj/crash_guard.o"
