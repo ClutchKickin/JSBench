@@ -132,6 +132,7 @@ fi
     "$OUT/obj/scaler_raw.o" "$OUT/obj/decmpfs.o" "$OUT/obj/h9_probe.o" \
     "$OUT/obj/scaler_pgf.o" "$OUT/obj/primitives.o" "$OUT/obj/SPTMHandleBridge.o" \
     "$OUT/obj/creative_probes.o" "$OUT/obj/uaf_type_confusion.o" \
+    "$OUT/obj/BenchCore.o" \
     "$HERE/Sources/AppDelegate.swift" "$HERE/Sources/SceneDelegate.swift" \
     "$HERE/Sources/BenchCore.swift" "$HERE/Sources/BenchMode.swift" \
     "$HERE/Sources/ConsoleViewController.swift" "$HERE/Sources/CrashGuard.swift" \
