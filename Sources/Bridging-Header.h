@@ -74,17 +74,18 @@ int escape_list_dir(const char *path, char *out, size_t out_size);
 // ── FigXPC ──
 char *b27_figxpc_fd_probe(const char *path);
 
-// ── Stream service ──
-void b27_stream_set_service(const char *service);
-
 // ── Stream / Fuzz ──
 void b27_stream_set_service(const char *service);
-int b27_stream_call(uint32_t op, const char *key, int64_t value, int64_t flag);
+int b27_stream_call(uint32_t op, const char *key, int64_t value, const char *key2, int64_t flag2);
 int b27_stream_call2(uint32_t op, const char *key1, int64_t value, const char *key2, int64_t flag2);
 int b27_stream_call_bool2(uint32_t op, const char *key1, int64_t value, const char *key2, int flag2);
 const char *b27_stream_reply_text(void);
 int b27_stream_reconnect(void);
 uint32_t b27_fuzz_mutate(uint32_t seed);
+const char *b27_stream_object_id(void);
+void b27_stream_set_cfstr_address(uint64_t address);
+const char *b27_cfstring_at(uint64_t address);
+const char *b27_cfstring_runtime(uint64_t address);
 
 // ── H264 MMCO ──
 int b27_h264_mmco(int32_t index);
